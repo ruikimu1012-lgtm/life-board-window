@@ -1,10 +1,11 @@
-import { openOutside, openVault, sealOutside } from "./outside-crypto.mjs?v=20261205205721";
+import { openOutside, openVault, sealOutside } from "./outside-crypto.mjs?v=20261205215721";
 
 const ROOT = "https://api.github.com/repos/ruikimu1012-lgtm/shirube-data/contents/board/";
 const NAME = /^\d{13}-[a-f0-9]{32}$/;
 const SEALED_PATH = /^(?:queue|receipts)\/\d{13}-[a-f0-9]{32}\.enc$/;
 const CACHE_SCOPE = new URL(".", globalThis.location?.href ?? "http://127.0.0.1/").pathname;
 const SCOPE = "life-board-window:" + CACHE_SCOPE;
+const operationLifetime = 7 * 86_400_000;
 
 export function encodeFile(bytes) {
   let binary = "";
@@ -147,13 +148,13 @@ export function saveSnapshot(updatedAt, ciphertext) {
 export function savedOperations() {
   try {
     const keys = Object.keys(localStorage).filter(key => key.startsWith(SCOPE + ":op:"));
-    const expiry = Date.now() - 7 * 86400 * 1000;
+    const now = Date.now();
     return keys.flatMap(key => {
       const id = key.slice((SCOPE + ":op:").length);
       if (!NAME.test(id)) return [];
       const entry = readLocal(":op:" + id);
       if (!entry || typeof entry.ciphertext !== "string") return [];
-      if (entry.receipt && Number(id.slice(0, 13)) < expiry) {
+      if (expiredOperation({ ...entry, id }, now)) {
         localStorage.removeItem(key);
         return [];
       }
@@ -162,6 +163,14 @@ export function savedOperations() {
   } catch {
     return [];
   }
+}
+
+export function expiredOperation({ id, receipt }, now) {
+  return Boolean(receipt) && Number(id.slice(0, 13)) < now - operationLifetime;
+}
+
+export function removeSavedOperation(id) {
+  localStorage.removeItem(SCOPE + ":op:" + id);
 }
 
 export function saveOperation(operation) {

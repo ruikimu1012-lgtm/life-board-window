@@ -1,1 +1,1 @@
-export const githubConfig = { vault: "U2FsdGVkX18Bs0db9GUTzK1YLD6obeiQw6mbcS/O1fqPvF90HEKC36EtbhSuRNGcekLlyckRSe7SncK4Zaekhw==" };
+export const githubConfig = { vault: "U2FsdGVkX1+1vGxVdVt4GkIf7xwTwgGa6DxOf0Udx/wJlXw3kURlgQCmQ8vqX92MEFfwOVRRVNxZDDc+vN71WQ==" };

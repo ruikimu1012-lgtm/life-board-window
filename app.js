@@ -1,9 +1,9 @@
-import { githubConfig } from "./github-config.js?v=20261205205721";
+import { githubConfig } from "./github-config.js?v=20261205215721";
 import {
-  decodeFile, encodeFile, forgetPassphrase, githubStore, openSession, openSnapshot,
-  prepareOperation, readOperation, refreshOperation, rememberedPassphrase,
+  decodeFile, encodeFile, expiredOperation, forgetPassphrase, githubStore, openSession, openSnapshot,
+  prepareOperation, readOperation, refreshOperation, rememberedPassphrase, removeSavedOperation,
   rememberPassphrase, savedOperations, savedSnapshot, saveOperation, saveSnapshot, sendOperation,
-} from "./outside-store.mjs?v=20261205205721";
+} from "./outside-store.mjs?v=20261205215721";
 
 const $ = selector => document.querySelector(selector);
 const screen = $("#screen");
@@ -55,8 +55,8 @@ function button(text, className, run) {
   return node;
 }
 
-function status(text = "", error = false) {
-  const node = $("#connection-state");
+function status(text = "", error = false, field = "#connection-state") {
+  const node = $(field);
   node.hidden = !text;
   node.textContent = text;
   node.dataset.error = String(error);
@@ -67,7 +67,7 @@ function safeStorage(write) {
     write();
     return true;
   } catch {
-    status("この端末に保存できません。画面を閉じる前に送信結果を確かめてください。", true);
+    status("この端末に保存できません。画面を閉じる前に送信結果を確かめてください。", true, "#storage-state");
     return false;
   }
 }
@@ -91,6 +91,16 @@ function printSync() {
     else if (item.sent) pending.add(item.id);
   }
   $("#pending-count").textContent = "Mac の反映待ち " + pending.size + "件";
+}
+
+function pruneOperations() {
+  const now = Date.now();
+  const retained = operations.filter(item => {
+    if (!expiredOperation(item, now)) return true;
+    safeStorage(() => removeSavedOperation(item.id));
+    return false;
+  });
+  if (retained.length !== operations.length) operations = retained;
 }
 
 function heading(title, count) {
@@ -225,8 +235,8 @@ function showReceipt() {
   const history = $("#receipt-history");
   if (!node || !retry || !history) return;
   const latest = latestOperation();
-  node.textContent = latest ? receiptMessage(latest) : "";
-  node.dataset.error = String(Boolean(latest && (!latest.sent || latest.result?.status === "failed")));
+  node.textContent = working ? "送信中…" : latest ? receiptMessage(latest) : "";
+  node.dataset.error = String(Boolean(!working && latest && (!latest.sent || latest.result?.status === "failed")));
   retry.hidden = !latest || latest.sent || Boolean(latest.result);
   retry.disabled = working;
 
@@ -580,7 +590,7 @@ async function submit(payload, retry, input) {
   let operation = retry;
   working = true;
   $("#lock-button").disabled = true;
-  status();
+  status("", false, "#operation-state");
   render();
   try {
     if (!operation) {
@@ -592,9 +602,9 @@ async function submit(payload, retry, input) {
     clearInput();
   } catch (error) {
     if (session === current) {
-      if (error.status === 401) status("鍵の期限を確認し、ロックしてから開き直してください。", true);
-      else if (!operation) status("暗号をかけられませんでした。入力を残しています。", true);
-      else status("通信を確かめて、もう一度送ってください。", true);
+      if (error.status === 401) status("鍵の期限を確認し、ロックしてから開き直してください。", true, "#operation-state");
+      else if (!operation) status("暗号をかけられませんでした。入力を残しています。", true, "#operation-state");
+      else status("通信を確かめて、もう一度送ってください。", true, "#operation-state");
     }
   } finally {
     working = false;
@@ -642,6 +652,7 @@ async function refresh() {
   }
   current.refreshRequested = false;
   current.refreshing = true;
+  pruneOperations();
   const results = await Promise.allSettled([
     refreshSnapshot(current),
     current.store.files("queue").then(files => {
@@ -724,6 +735,9 @@ $("#lock-button").addEventListener("click", async () => {
   operations = [];
   remoteQueue.clear();
   rendered = "";
+  status();
+  status("", false, "#operation-state");
+  status("", false, "#storage-state");
   screen.replaceChildren();
   $("#unlock-status").textContent = message;
   $("#board-pane").hidden = true;

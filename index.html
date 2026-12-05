@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-title" content="コンパス">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
   <title>コンパス</title>
-  <link rel="stylesheet" href="style.css?v=20261205205721">
+  <link rel="stylesheet" href="style.css?v=20261205215721">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="board-icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-  <script type="module" src="app.js?v=20261205205721"></script>
+  <script type="module" src="app.js?v=20261205215721"></script>
 </head>
 <body>
   <div class="frame">
@@ -45,6 +45,8 @@
         <button type="button" data-view="projects">プロジェクト</button>
       </nav>
       <p class="connection-state" id="connection-state" role="status" hidden></p>
+      <p class="connection-state" id="operation-state" role="status" hidden></p>
+      <p class="connection-state" id="storage-state" role="status" hidden></p>
       <main id="screen"></main>
       <button type="button" class="add-fab" data-view="add" aria-label="受け箱に足す" title="受け箱に足す"></button>
     </div>

@@ -163,6 +163,11 @@ details[open] > summary::after { transform: rotate(45deg); }
 .dispatch-status { margin-bottom: 4px; color: var(--sage); font-size: 11px; font-weight: 650; }
 [data-dispatch-status="error"] .dispatch-status { color: var(--error); }
 .dispatch-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.dispatch-actions .report-answer { flex: 1 0 100%; margin-top: 0; }
+.dispatch-actions .report-answer input { flex: 1 1 9rem; min-width: 0; }
+.report-deliverables { list-style: none; margin: 0; padding: 0; }
+.report-deliverables > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.report-deliverables a { display: inline-flex; align-items: center; min-height: 44px; }
 .dispatch-action { flex: 1 1 9rem; min-width: 0; }
 .dispatch-action button { width: 100%; }
 .action-hint { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.5; }
@@ -235,6 +240,8 @@ textarea { min-height: 148px; resize: vertical; line-height: 1.55; }
 .stack > summary span { overflow-wrap: anywhere; }
 .stack[open] > summary { background: #e9e9df; }
 .stack .stack { margin-inline-start: 9px; }
+.stack[data-answer-reports] { margin-top: 12px; }
+.answer-report-list { display: grid; gap: 10px; padding-top: 8px; }
 
 .add-fab {
   position: fixed;

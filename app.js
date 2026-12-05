@@ -1,9 +1,9 @@
-import { githubConfig } from "./github-config.js?v=20261205195950";
+import { githubConfig } from "./github-config.js?v=20261205205721";
 import {
   decodeFile, encodeFile, forgetPassphrase, githubStore, openSession, openSnapshot,
   prepareOperation, readOperation, refreshOperation, rememberedPassphrase,
   rememberPassphrase, savedOperations, savedSnapshot, saveOperation, saveSnapshot, sendOperation,
-} from "./outside-store.mjs?v=20261205195950";
+} from "./outside-store.mjs?v=20261205205721";
 
 const $ = selector => document.querySelector(selector);
 const screen = $("#screen");
@@ -32,6 +32,7 @@ const dispatchLabels = { done: "返ってきた", waiting: "確認待ち", error
 
 let view = views.has(initialView) ? initialView : "today";
 let selectedQuestionId;
+let reportsOpen;
 let session;
 let snapshot;
 let updatedAt;
@@ -202,6 +203,10 @@ function openQuestions() {
   return snapshot.questions.filter(question => !waitingForMac.has(question.id));
 }
 
+function isReport(question) {
+  return Boolean(question.returned || question.dispatch);
+}
+
 function receiptMessage(item) {
   if (!item.result) return item.sent ? "送った・Mac で反映待ち" : "送信を確認できませんでした。";
   if (item.result.status === "done") return "済";
@@ -276,7 +281,7 @@ function addAnswerForm(card, question, choice) {
   form.addEventListener("submit", event => {
     event.preventDefault();
     if (feedback || input.value.trim()) {
-      void submit({ kind: "answer", questionId: question.id, choice, reason: input.value.trim() });
+      void submit({ kind: "answer", questionId: question.id, choice, reason: input.value.trim() }, undefined, input);
     }
   });
   card.append(form);
@@ -284,23 +289,75 @@ function addAnswerForm(card, question, choice) {
 }
 
 function dispatchFace(card, question, body, headingTag) {
-  const { status, summary, nextAction } = question.dispatch;
+  const { status, summary, nextAction, report } = question.dispatch;
   card.dataset.dispatchStatus = status;
-  if (status === "done") card.dataset.answerReturned = "true";
   card.append(element("p", "dispatch-status", dispatchLabels[status]),
-    element(headingTag, headingTag === "h3" ? "task-title" : "", question.title),
-    faceLines([
+    element(headingTag, headingTag === "h3" ? "task-title" : "", report?.title || question.title));
+  if (report) {
+    const files = element("ul", "report-deliverables");
+    for (const file of report.deliverables ?? []) {
+      const row = element("li", "", file.name);
+      const url = safeReportUrl(file.url);
+      if (url) {
+        const open = element("a", "plain", "開く");
+        open.href = url;
+        open.target = "_blank";
+        open.rel = "noopener noreferrer";
+        open.setAttribute("aria-label", file.name + "を開く");
+        row.append(open);
+      } else row.append(element("small", "action-hint", "Mac で開く"));
+      files.append(row);
+    }
+    const face = faceLines([
+      ["できた物", files.childElementCount ? "" : summary.length ? summary : "要点を AI が作り中"],
+      ["見てほしい所", report.look?.length ? report.look : "成果が依頼どおりかを確かめる。"],
+    ]);
+    if (files.childElementCount) face.querySelector("dd").replaceChildren(files);
+    card.append(face);
+  } else card.append(faceLines([
       ["AI の答え", summary.length ? summary : "要点を AI が作り中"],
       ["次にあなたがやること", nextAction || "なし"],
-    ]));
+  ]));
   const purpose = showPurpose(question);
   if (purpose) card.append(purpose);
   if (body || question.related?.length) card.append(cardDetails(question, body, [], "AI の返事"));
 }
 
+function safeReportUrl(value) {
+  if (typeof value !== "string") return;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && !url.username && !url.password) return url.href;
+  } catch { /* A missing address can be opened on the Mac. */ }
+}
+
 function dispatchActions(card, question) {
   const actions = element("div", "dispatch-actions");
   for (const [index, { choice, label, hint, macOnly }] of question.dispatch.actions.entries()) {
+    if (choice === "good" || choice === "revise") {
+      const form = element("form", "inline-form report-answer");
+      const input = element("input");
+      const required = choice === "revise";
+      const prompt = required ? "直してほしい所（必須）" : "どこが良かった？（任意）";
+      input.setAttribute("aria-label", prompt);
+      input.placeholder = prompt;
+      input.required = required;
+      input.maxLength = 420;
+      const action = element("button", index === 0 ? "primary" : "secondary", label);
+      action.type = "submit";
+      action.dataset.choice = choice;
+      action.disabled = required;
+      input.addEventListener("input", () => { action.disabled = working || required && !input.value.trim(); });
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        if (!required || input.value.trim()) {
+          void submit({ kind: "answer", questionId: question.id, choice, reason: input.value.trim() }, undefined, input);
+        }
+      });
+      form.append(input, action);
+      actions.append(form);
+      continue;
+    }
     const row = element("div", "dispatch-action");
     const action = button(label, index === 0 ? "primary" : "secondary", () => {
       if (macOnly) return;
@@ -308,7 +365,7 @@ function dispatchActions(card, question) {
       else void submit({ kind: "answer", questionId: question.id, choice });
     });
     const note = element("small", "action-hint", macOnly ? "Mac で押す。" + hint : hint);
-    note.id = `action-hint-${choice}`;
+    note.id = `action-hint-${question.id}-${choice}`;
     action.dataset.choice = choice;
     action.setAttribute("aria-describedby", note.id);
     if (macOnly) action.dataset.macOnly = "true";
@@ -323,12 +380,31 @@ function dispatchActions(card, question) {
 
 function showQuestion(question) {
   const card = element("article", "answer-card");
-  card.dataset.answerCurrent = "true";
+  card.dataset.answerQuestionId = question.id;
+  if (isReport(question)) card.dataset.answerReturned = "true";
+  else card.dataset.answerCurrent = "true";
   if (question.dispatch) {
     dispatchFace(card, question, question.material, "h2");
     dispatchActions(card, question);
     return card;
   }
+  if (question.merge) {
+    const { currentTitle, incomingTitle, proposedTitle } = question.merge;
+    const actions = element("div", "dispatch-actions");
+    for (const [choice, label, className] of [["merge", "まとめる", "primary"], ["separate", "別のまま", "secondary"]]) {
+      const action = button(label, className, () => void submit({ kind: "answer", questionId: question.id, choice }));
+      action.dataset.choice = choice;
+      if (choice === "merge" && question.macOnly) action.dataset.macOnly = "true";
+      actions.append(action);
+    }
+    card.append(element("h2", "", question.title), faceLines([
+      ["先にある仕事", currentTitle], ["新しく入る仕事", incomingTitle], ["まとめた題の案", proposedTitle],
+    ]));
+    if (question.macOnly) card.append(element("p", "mac-note", "Mac で押す"));
+    card.append(actions);
+    return card;
+  }
+  if (isReport(question)) card.append(element("p", "dispatch-status", "返ってきた"));
   const context = question.judgment_context ?? {};
   const face = question.face ?? {
     now: [context.what || question.title, context.why_now].filter(Boolean).join("\n"),
@@ -378,12 +454,8 @@ function showWaiting(questions) {
     stage.append(title);
     if (!rows.length) stage.append(element("p", "empty", "いまはありません。"));
     for (const item of rows) {
-      if (!item.dispatch) {
-        stage.append(taskRow(item));
-        continue;
-      }
-      const card = element("article", "task task-row dispatch-waiting");
-      dispatchFace(card, item, item.body, "h3");
+      const card = item.dispatch ? element("article", "task task-row dispatch-waiting") : taskRow(item);
+      if (item.dispatch) dispatchFace(card, item, item.body, "h3");
       if (questionIds.has(item.questionId)) {
         card.append(button("この札に答える", "secondary", () => navigate("answers", item.questionId)));
       }
@@ -399,6 +471,24 @@ function stack(title, count) {
   summary.append(element("span", "", title), element("small", "", count + "件"));
   details.append(summary);
   return details;
+}
+
+function showAnswers(judgment, reports, count) {
+  screen.append(heading("答える", count), ...receiptNodes());
+  screen.append(judgment ? showQuestion(judgment) : element("p", "empty", "いま判断する札はありません。"));
+  if (!reports.length) return;
+  const details = stack("AI からの報告", reports.length);
+  details.dataset.answerReports = "";
+  if (reports.some(report => report.id === selectedQuestionId)) reportsOpen ??= true;
+  let previous = reportsOpen ?? !judgment;
+  details.open = previous;
+  details.addEventListener("toggle", () => {
+    if (details.isConnected && details.open !== previous) reportsOpen = previous = details.open;
+  });
+  const list = element("div", "answer-report-list");
+  list.append(...reports.map(showQuestion));
+  details.append(list);
+  screen.append(details);
 }
 
 function showProjects() {
@@ -443,36 +533,41 @@ function showAdd() {
 
 function render(force = false) {
   const questions = snapshot && (view === "answers" || view === "waiting") ? openQuestions() : [];
-  const question = questions.find(item => item.id === selectedQuestionId) ?? questions[0];
+  const judgments = view === "answers" ? questions.filter(question => !isReport(question)) : [];
+  const judgment = judgments.find(item => item.id === selectedQuestionId) ?? judgments[0];
   let key = view;
-  if (view !== "add") key += ":" + updatedAt + ":" + (question?.id ?? "") + ":" + questions.length;
+  if (view !== "add") key += ":" + updatedAt + ":" + (selectedQuestionId ?? "") + ":" + questions.map(question => question.id).join(",");
   if (force || key !== rendered) {
     rendered = key;
     screen.replaceChildren();
     if (view === "add") showAdd();
     else if (!snapshot) screen.append(element("p", "empty", "Mac の写しを待っています。"));
     else if (view === "today") showToday();
-    else if (view === "answers") {
-      screen.append(heading("答える", questions.length), ...receiptNodes());
-      screen.append(question ? showQuestion(question) : element("p", "empty", "いま答える項目はありません。"));
-    } else if (view === "waiting") showWaiting(questions);
+    else if (view === "answers") showAnswers(judgment, questions.filter(isReport), questions.length);
+    else if (view === "waiting") showWaiting(questions);
     else if (view === "projects") showProjects();
   }
-  for (const control of screen.querySelectorAll("button")) control.disabled = working || control.dataset.macOnly === "true";
+  for (const control of screen.querySelectorAll("button")) {
+    control.disabled = working || control.dataset.macOnly === "true" ||
+      control.dataset.choice === "revise" && !control.form?.querySelector("input")?.value.trim();
+  }
   showReceipt();
 }
 
 function navigate(next, questionId) {
   if (!views.has(next)) return;
+  if (rendered && next === view && questionId === selectedQuestionId) return;
   view = next;
   selectedQuestionId = questionId;
+  reportsOpen = undefined;
   for (const nav of navigation) {
     if (nav.dataset.view === view) nav.setAttribute("aria-current", "page");
     else nav.removeAttribute("aria-current");
   }
   $(".add-fab").hidden = view === "add";
-  render();
+  render(true);
   window.scrollTo(0, 0);
+  if (questionId) screen.querySelector(`[data-answer-question-id="${CSS.escape(questionId)}"]`)?.scrollIntoView({ block: "nearest" });
 }
 
 async function submit(payload, retry, input) {
@@ -562,7 +657,9 @@ async function refresh() {
   else if (snapshot) status("更新できません。最後に受け取った写しを表示しています。", true);
   else status("Mac の写しに接続できません。通信を確認してください。", true);
   printSync();
-  if (view !== "answers" || !screen.querySelector("form input:focus")) render();
+  const hasDraft = view === "answers" && [...screen.querySelectorAll("form input")]
+    .some(input => input === document.activeElement || input.value);
+  if (!hasDraft) render();
   else showReceipt();
   if (current.refreshRequested) void refresh();
 }

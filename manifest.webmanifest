@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "人生サポートボード 外の窓",
+  "short_name": "外の窓",
+  "lang": "ja",
+  "start_url": "./?view=add",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f6f2",
+  "theme_color": "#f7f6f2",
+  "icons": [
+    { "src": "board-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "board-icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

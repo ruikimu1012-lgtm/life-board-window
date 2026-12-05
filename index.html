@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f6f2">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+  <title>外の窓 | 人生サポートボード</title>
+  <link rel="stylesheet" href="style.css?v=20261205145744">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="board-icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="board-icon-192.png">
+  <script type="module" src="app.js?v=20261205145744"></script>
+</head>
+<body>
+  <div class="frame">
+    <header class="masthead">
+      <div class="brand">
+        <span class="window-mark" aria-hidden="true"></span>
+        <strong>外の窓</strong>
+        <span class="brand-detail">人生サポートボード</span>
+      </div>
+      <button type="button" class="lock-button" id="lock-button" hidden>ロック</button>
+    </header>
+    <section class="unlock" id="unlock-pane">
+      <h1>合言葉で開く</h1>
+      <form id="unlock-form">
+        <label for="passphrase">合言葉</label>
+        <input id="passphrase" type="password" required autocomplete="current-password" autocapitalize="off" spellcheck="false">
+        <button class="primary" type="submit">開く</button>
+      </form>
+      <p class="inline-status" id="unlock-status" role="status"></p>
+    </section>
+    <div id="board-pane" hidden>
+      <div class="sync-strip" id="window-status" aria-label="Mac の同期状況">
+        <span id="last-update">Mac の最終更新：確認中</span>
+        <span id="pending-count">Mac の反映待ち 0件</span>
+      </div>
+      <nav class="views" aria-label="画面を切り替える">
+        <button type="button" data-view="today">今日</button>
+        <button type="button" data-view="answers">答える</button>
+        <button type="button" data-view="waiting">返事待ち</button>
+        <button type="button" data-view="projects">プロジェクト</button>
+      </nav>
+      <p class="connection-state" id="connection-state" role="status" hidden></p>
+      <main id="screen"></main>
+      <button type="button" class="add-fab" data-view="add" aria-label="受け箱に足す" title="受け箱に足す"></button>
+    </div>
+    <noscript><p class="inline-status">外の窓を開くには JavaScript を有効にしてください。</p></noscript>
+  </div>
+</body>
+</html>

@@ -140,6 +140,8 @@ details[open] > summary::after { transform: rotate(45deg); }
 }
 .context dt { color: var(--muted); font-size: 11px; font-weight: 650; }
 .context dd { line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer-lines { margin: 0; padding-inline-start: 1.2em; }
+.answer-lines li + li { margin-top: 3px; }
 .task-row .card-face { margin: 5px 0; }
 .task-row .card-face > div { padding: 4px 0; border: 0; }
 .card-purpose { margin: 5px 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
@@ -158,6 +160,15 @@ details[open] > summary::after { transform: rotate(45deg); }
 .related-cards { margin: 4px 0 12px; padding-left: 1.25em; font-size: 13px; overflow-wrap: anywhere; }
 .mac-note { margin: 5px 0 10px; color: var(--sage); font-size: 13px; font-weight: 650; }
 .actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.dispatch-status { margin-bottom: 4px; color: var(--sage); font-size: 11px; font-weight: 650; }
+[data-dispatch-status="error"] .dispatch-status { color: var(--error); }
+.dispatch-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.dispatch-action { flex: 1 1 9rem; min-width: 0; }
+.dispatch-action button { width: 100%; }
+.action-hint { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.dispatch-sync-hint { margin-top: 9px; }
+.dispatch-waiting { padding-bottom: 10px; }
+.dispatch-waiting > button { margin-top: 3px; }
 .primary, .secondary, .plain {
   padding: 5px 8px;
   border: 1px solid var(--border-strong);

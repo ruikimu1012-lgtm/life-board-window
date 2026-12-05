@@ -1,9 +1,9 @@
-import { githubConfig } from "./github-config.js?v=20261205180912";
+import { githubConfig } from "./github-config.js?v=20261205195950";
 import {
   decodeFile, encodeFile, forgetPassphrase, githubStore, openSession, openSnapshot,
   prepareOperation, readOperation, refreshOperation, rememberedPassphrase,
   rememberPassphrase, savedOperations, savedSnapshot, saveOperation, saveSnapshot, sendOperation,
-} from "./outside-store.mjs?v=20261205180912";
+} from "./outside-store.mjs?v=20261205195950";
 
 const $ = selector => document.querySelector(selector);
 const screen = $("#screen");
@@ -28,8 +28,10 @@ const choices = [
   ["reply", "一言", "secondary"],
   ["later", "あとで", "plain"],
 ];
+const dispatchLabels = { done: "返ってきた", waiting: "確認待ち", error: "失敗した" };
 
 let view = views.has(initialView) ? initialView : "today";
+let selectedQuestionId;
 let session;
 let snapshot;
 let updatedAt;
@@ -115,7 +117,13 @@ function faceLines(fields) {
   list.dataset.cardSummary = "";
   for (const [label, text] of fields) {
     const row = element("div");
-    row.append(element("dt", "", label), element("dd", "", text));
+    const description = element("dd", "", Array.isArray(text) ? undefined : text);
+    if (Array.isArray(text)) {
+      const lines = element("ul", "answer-lines");
+      for (const line of text) lines.append(element("li", "", line));
+      description.append(lines);
+    }
+    row.append(element("dt", "", label), description);
     list.append(row);
   }
   return list;
@@ -128,7 +136,7 @@ function showPurpose(card) {
   return line;
 }
 
-function cardDetails(card, body, fields = []) {
+function cardDetails(card, body, fields = [], bodyLabel = "材料") {
   const details = element("details", "material");
   details.append(element("summary", "", "詳しく見る"));
   if (fields.length) {
@@ -136,7 +144,7 @@ function cardDetails(card, body, fields = []) {
     context.removeAttribute("data-card-summary");
     details.append(context);
   }
-  if (body) details.append(element("h3", "", "材料"), element("p", "text-body", body));
+  if (body) details.append(element("h3", "", bodyLabel), element("p", "text-body", body));
   if (card.related?.length) {
     const list = element("ul", "related-cards");
     for (const title of card.related) list.append(element("li", "", title));
@@ -254,18 +262,20 @@ function receiptNodes() {
 function addAnswerForm(card, question, choice) {
   card.querySelector("form")?.remove();
   const reason = choice === "no";
+  const feedback = choice === "meh";
   const form = element("form", "inline-form");
   const input = element("input");
-  input.setAttribute("aria-label", reason ? "断る理由" : "一言で返す");
-  input.placeholder = reason ? "断る理由" : "一言で返す";
-  input.required = true;
+  const prompt = reason ? "断る理由" : feedback ? "返事への意見（任意）" : "一言で返す";
+  input.setAttribute("aria-label", prompt);
+  input.placeholder = prompt;
+  input.required = !feedback;
   input.maxLength = reason ? 160 : 420;
-  const send = element("button", "secondary", reason ? "いいえを送る" : "送る");
+  const send = element("button", "secondary", reason ? "いいえを送る" : feedback ? "意見を送る" : "送る");
   send.type = "submit";
   form.append(input, send);
   form.addEventListener("submit", event => {
     event.preventDefault();
-    if (input.value.trim()) {
+    if (feedback || input.value.trim()) {
       void submit({ kind: "answer", questionId: question.id, choice, reason: input.value.trim() });
     }
   });
@@ -273,9 +283,52 @@ function addAnswerForm(card, question, choice) {
   input.focus();
 }
 
+function dispatchFace(card, question, body, headingTag) {
+  const { status, summary, nextAction } = question.dispatch;
+  card.dataset.dispatchStatus = status;
+  if (status === "done") card.dataset.answerReturned = "true";
+  card.append(element("p", "dispatch-status", dispatchLabels[status]),
+    element(headingTag, headingTag === "h3" ? "task-title" : "", question.title),
+    faceLines([
+      ["AI の答え", summary.length ? summary : "要点を AI が作り中"],
+      ["次にあなたがやること", nextAction || "なし"],
+    ]));
+  const purpose = showPurpose(question);
+  if (purpose) card.append(purpose);
+  if (body || question.related?.length) card.append(cardDetails(question, body, [], "AI の返事"));
+}
+
+function dispatchActions(card, question) {
+  const actions = element("div", "dispatch-actions");
+  for (const [index, { choice, label, hint, macOnly }] of question.dispatch.actions.entries()) {
+    const row = element("div", "dispatch-action");
+    const action = button(label, index === 0 ? "primary" : "secondary", () => {
+      if (macOnly) return;
+      if (choice === "meh") addAnswerForm(card, question, choice);
+      else void submit({ kind: "answer", questionId: question.id, choice });
+    });
+    const note = element("small", "action-hint", macOnly ? "Mac で押す。" + hint : hint);
+    note.id = `action-hint-${choice}`;
+    action.dataset.choice = choice;
+    action.setAttribute("aria-describedby", note.id);
+    if (macOnly) action.dataset.macOnly = "true";
+    row.append(action, note);
+    actions.append(row);
+  }
+  card.append(actions);
+  if (question.dispatch.actions.some(action => !action.macOnly)) {
+    card.append(element("p", "action-hint dispatch-sync-hint", "操作は Mac の更新時に反映されます。"));
+  }
+}
+
 function showQuestion(question) {
   const card = element("article", "answer-card");
   card.dataset.answerCurrent = "true";
+  if (question.dispatch) {
+    dispatchFace(card, question, question.material, "h2");
+    dispatchActions(card, question);
+    return card;
+  }
   const context = question.judgment_context ?? {};
   const face = question.face ?? {
     now: [context.what || question.title, context.why_now].filter(Boolean).join("\n"),
@@ -313,8 +366,9 @@ function showQuestion(question) {
   return card;
 }
 
-function showWaiting() {
+function showWaiting(questions) {
   screen.append(heading("返事待ち"));
+  const questionIds = new Set(questions.map(question => question.id));
   for (const [key, label] of stages) {
     const stage = element("section", "stage");
     stage.id = "stage-" + key;
@@ -323,7 +377,18 @@ function showWaiting() {
     title.append(element("small", "", rows.length + "件"));
     stage.append(title);
     if (!rows.length) stage.append(element("p", "empty", "いまはありません。"));
-    for (const item of rows) stage.append(taskRow(item));
+    for (const item of rows) {
+      if (!item.dispatch) {
+        stage.append(taskRow(item));
+        continue;
+      }
+      const card = element("article", "task task-row dispatch-waiting");
+      dispatchFace(card, item, item.body, "h3");
+      if (questionIds.has(item.questionId)) {
+        card.append(button("この札に答える", "secondary", () => navigate("answers", item.questionId)));
+      }
+      stage.append(card);
+    }
     screen.append(stage);
   }
 }
@@ -377,8 +442,8 @@ function showAdd() {
 }
 
 function render(force = false) {
-  const questions = view === "answers" && snapshot ? openQuestions() : [];
-  const question = questions[0];
+  const questions = snapshot && (view === "answers" || view === "waiting") ? openQuestions() : [];
+  const question = questions.find(item => item.id === selectedQuestionId) ?? questions[0];
   let key = view;
   if (view !== "add") key += ":" + updatedAt + ":" + (question?.id ?? "") + ":" + questions.length;
   if (force || key !== rendered) {
@@ -390,16 +455,17 @@ function render(force = false) {
     else if (view === "answers") {
       screen.append(heading("答える", questions.length), ...receiptNodes());
       screen.append(question ? showQuestion(question) : element("p", "empty", "いま答える項目はありません。"));
-    } else if (view === "waiting") showWaiting();
+    } else if (view === "waiting") showWaiting(questions);
     else if (view === "projects") showProjects();
   }
-  for (const control of screen.querySelectorAll("button")) control.disabled = working;
+  for (const control of screen.querySelectorAll("button")) control.disabled = working || control.dataset.macOnly === "true";
   showReceipt();
 }
 
-function navigate(next) {
+function navigate(next, questionId) {
   if (!views.has(next)) return;
   view = next;
+  selectedQuestionId = questionId;
   for (const nav of navigation) {
     if (nav.dataset.view === view) nav.setAttribute("aria-current", "page");
     else nav.removeAttribute("aria-current");

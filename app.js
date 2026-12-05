@@ -1,9 +1,9 @@
-import { githubConfig } from "./github-config.js?v=20261205145744";
+import { githubConfig } from "./github-config.js?v=20261205180912";
 import {
   decodeFile, encodeFile, forgetPassphrase, githubStore, openSession, openSnapshot,
   prepareOperation, readOperation, refreshOperation, rememberedPassphrase,
   rememberPassphrase, savedOperations, savedSnapshot, saveOperation, saveSnapshot, sendOperation,
-} from "./outside-store.mjs?v=20261205145744";
+} from "./outside-store.mjs?v=20261205180912";
 
 const $ = selector => document.querySelector(selector);
 const screen = $("#screen");
@@ -99,6 +99,7 @@ function heading(title, count) {
 
 function caption(card, project = false) {
   const node = element("span", "task-caption");
+  if (card.who) node.append(element("span", "", card.who));
   if (Number.isFinite(card.minutes)) {
     node.append(
       element("span", "", card.minutes + "分以内"),
@@ -109,20 +110,56 @@ function caption(card, project = false) {
   return node;
 }
 
-function taskRow(card, lead = false, project = false) {
-  const details = element("details", lead ? "task lead" : "task");
-  const row = element("summary", "task-row");
-  const labels = element("div");
-  labels.append(element("strong", "task-title", card.title), caption(card, project));
-  row.append(labels);
-  details.append(row, element("p", "text-body", card.body || "本文はありません。"));
+function faceLines(fields) {
+  const list = element("dl", "context card-face");
+  list.dataset.cardSummary = "";
+  for (const [label, text] of fields) {
+    const row = element("div");
+    row.append(element("dt", "", label), element("dd", "", text));
+    list.append(row);
+  }
+  return list;
+}
+
+function showPurpose(card) {
+  if (!card.purpose) return null;
+  const line = element("p", "card-purpose", "目的：" + card.purpose + "の一部");
+  line.dataset.cardPurpose = "";
+  return line;
+}
+
+function cardDetails(card, body, fields = []) {
+  const details = element("details", "material");
+  details.append(element("summary", "", "詳しく見る"));
+  if (fields.length) {
+    const context = faceLines(fields);
+    context.removeAttribute("data-card-summary");
+    details.append(context);
+  }
+  if (body) details.append(element("h3", "", "材料"), element("p", "text-body", body));
+  if (card.related?.length) {
+    const list = element("ul", "related-cards");
+    for (const title of card.related) list.append(element("li", "", title));
+    details.append(element("h3", "", "同じ目的の札"), list);
+  }
   return details;
+}
+
+function taskRow(card, lead = false) {
+  const article = element("article", lead ? "task task-row lead" : "task task-row");
+  const firstLine = card.body?.split("\n").find(line => line.trim()) || card.title;
+  const summary = faceLines([["できたら", card.done || firstLine], ["次の一手", card.next || firstLine]]);
+  article.append(element("h3", "task-title", card.title), summary, caption(card, true));
+  const purpose = showPurpose(card);
+  if (purpose) article.append(purpose);
+  article.append(cardDetails(card, card.body || firstLine));
+  return article;
 }
 
 function taskGroup(title, rows, lead = false) {
   const group = element("section", "group");
   group.append(element("h2", "group-title", title));
-  for (const row of rows) group.append(taskRow(row, lead, true));
+  for (const row of rows) group.append(taskRow(row, lead));
   return group;
 }
 
@@ -239,22 +276,25 @@ function addAnswerForm(card, question, choice) {
 function showQuestion(question) {
   const card = element("article", "answer-card");
   card.dataset.answerCurrent = "true";
-  card.append(element("h2", "", question.title), caption(question));
-  if (contextFields.some(([key]) => !question.judgment_context?.[key])) {
-    card.append(element("p", "context-note", "説明を AI が足し中"));
-  }
-  const context = element("dl", "context");
-  for (const [key, label] of contextFields) {
-    const row = element("div");
-    const text = question.judgment_context?.[key] || (key === "what" ? question.title : "—");
-    row.append(element("dt", "", label), element("dd", "", text));
-    context.append(row);
-  }
-  card.append(context);
-  if (question.material) {
-    const details = element("details", "material");
-    details.append(element("summary", "", "判断の材料を開く"), element("p", "text-body", question.material));
-    card.append(details);
+  const context = question.judgment_context ?? {};
+  const face = question.face ?? {
+    now: [context.what || question.title, context.why_now].filter(Boolean).join("\n"),
+    yes: context.recommendation || "この内容で進める。",
+    no: context.if_declined || "今回は見送る。",
+  };
+  card.append(element("h2", "", question.title),
+    faceLines([["今困っていること", face.now], ["はいなら", face.yes], ["いいえなら", face.no]]));
+  const badges = element("p", "task-caption");
+  badges.dataset.cardBadges = "";
+  if (face.recommendation) badges.append(element("span", "", "AI のおすすめ：" + face.recommendation));
+  if (face.reversible) badges.append(element("span", "", face.reversible));
+  if (face.effort !== undefined) badges.append(element("span", "", "あなたの手間：" + face.effort));
+  if (badges.childElementCount) card.append(badges);
+  const purpose = showPurpose(question);
+  if (purpose) card.append(purpose);
+  const fields = contextFields.flatMap(([key, label]) => context[key] ? [[label, context[key]]] : []);
+  if (fields.length || question.material || question.related?.length) {
+    card.append(cardDetails(question, question.material, fields));
   }
   if (question.macOnly) card.append(element("p", "mac-note", "Mac で押す"));
   const actions = element("div", "actions");

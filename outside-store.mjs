@@ -1,4 +1,4 @@
-import { openOutside, openVault, sealOutside } from "./outside-crypto.mjs?v=20261205145744";
+import { openOutside, openVault, sealOutside } from "./outside-crypto.mjs?v=20261205180912";
 
 const ROOT = "https://api.github.com/repos/ruikimu1012-lgtm/shirube-data/contents/board/";
 const NAME = /^\d{13}-[a-f0-9]{32}$/;
